@@ -29,6 +29,33 @@ En **Compara ventas contra el procesador**, selecciona ambos CSV y pulsa **Conci
 
 Las referencias se cruzan exactamente después de quitar espacios exteriores. Si una referencia se repite, el resultado indica cuántas filas la contienen y solicita revisión; no declara una coincidencia correcta eligiendo una fila al azar.
 
+### Casos de práctica con datos sintéticos
+
+Con GUARDIAN abierto en el puerto local predeterminado, descarga y sube juntos
+[ventas con casos de práctica](http://127.0.0.1:8765/ejemplo/ventas-casos) y
+[procesador con casos de práctica](http://127.0.0.1:8765/ejemplo/procesador-casos).
+Los reportes contienen 12 filas cada uno, todas inventadas.
+
+| Referencia | Resultado esperado |
+|---|---|
+| 000-DEMO-CORRECTA | Coincide. El importe `18,50` equivale a `18.50`. |
+| DEMO-SIN-PAGO | `missing_payment` |
+| DEMO-SIN-VENTA | `missing_sale` |
+| DEMO-VENTA-DOBLE | `duplicate_sale` |
+| DEMO-PAGO-DOBLE | `duplicate_payment` |
+| DEMO-MONEDA | `currency_mismatch` |
+| DEMO-IMPORTE | `amount_mismatch` |
+| DEMO-PENDIENTE | `pending` |
+| DEMO-REEMBOLSO | `status_mismatch` y `refund` |
+| DEMO-CONTRACARGO | `status_mismatch` y `refund` |
+| DEMO-ESTADO | `unknown_status` |
+| DEMO-DECIMAL | `invalid_amount`. El importe `1,234` es ambiguo. |
+
+Para comprobar un error de formato, conserva el archivo de ventas y sube el
+[procesador con una fila incompleta](http://127.0.0.1:8765/ejemplo/procesador-fila-incompleta).
+La fila 2 tiene menos columnas que el encabezado. GUARDIAN rechaza el archivo
+antes de conciliar, por lo que no genera códigos para esa fila.
+
 ## 4. Interpretar los estados
 
 | Estado | Significado |
