@@ -44,6 +44,58 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_report(b'id,amount\nA-1,10,extra\n')
 
+    def test_documented_reconciliation_examples(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = create_app(review_db=str(Path(folder) / 'example.sqlite3'))
+            client = app.test_client()
+            sales_download = client.get('/ejemplo/ventas-casos')
+            payment_download = client.get('/ejemplo/procesador-casos')
+            for download, profile in ((sales_download, 'ventas-casos'), (payment_download, 'procesador-casos')):
+                with self.subTest(profile=profile):
+                    self.assertEqual(200, download.status_code)
+                    self.assertEqual('text/csv', download.mimetype)
+                    self.assertEqual(
+                        f'attachment; filename=ejemplo_{profile}.csv',
+                        download.headers['Content-Disposition'],
+                    )
+            sales = read_report(sales_download.data)
+            payments = read_report(payment_download.data)
+            self.assertLess(len(sales), 20)
+            self.assertLess(len(payments), 20)
+            self.assertEqual(12, len(sales))
+            self.assertEqual(12, len(payments))
+            results = {result['record_id']: result for result in reconcile(sales, payments)}
+            expected = {
+                '000-DEMO-CORRECTA': [],
+                'DEMO-SIN-PAGO': ['missing_payment'],
+                'DEMO-SIN-VENTA': ['missing_sale'],
+                'DEMO-VENTA-DOBLE': ['duplicate_sale'],
+                'DEMO-PAGO-DOBLE': ['duplicate_payment'],
+                'DEMO-MONEDA': ['currency_mismatch'],
+                'DEMO-IMPORTE': ['amount_mismatch'],
+                'DEMO-PENDIENTE': ['pending'],
+                'DEMO-REEMBOLSO': ['status_mismatch', 'refund'],
+                'DEMO-CONTRACARGO': ['status_mismatch', 'refund'],
+                'DEMO-ESTADO': ['unknown_status'],
+                'DEMO-DECIMAL': ['invalid_amount'],
+            }
+            self.assertEqual(set(expected), set(results))
+            for reference, codes in expected.items():
+                with self.subTest(reference=reference):
+                    self.assertEqual(codes, results[reference]['codes'])
+            self.assertEqual(2, results['DEMO-VENTA-DOBLE']['sales_rows'])
+            self.assertEqual(2, results['DEMO-PAGO-DOBLE']['processor_rows'])
+
+    def test_malformed_reconciliation_example_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = create_app(review_db=str(Path(folder) / 'example.sqlite3'))
+            client = app.test_client()
+            invalid = client.get('/ejemplo/procesador-fila-incompleta')
+            self.assertEqual(200, invalid.status_code)
+            self.assertEqual('text/csv', invalid.mimetype)
+            with self.assertRaisesRegex(ValueError, 'Fila 2: cantidad de columnas incorrecta'):
+                read_report(invalid.data)
+
     def test_runs_and_reviews_survive_restart_and_are_scoped_per_run(self):
         with tempfile.TemporaryDirectory() as folder:
             db = str(Path(folder) / 'records.sqlite3')

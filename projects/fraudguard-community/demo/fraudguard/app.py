@@ -20,7 +20,7 @@ from flask import Flask, Response, flash, redirect, render_template, request, se
 from werkzeug.security import check_password_hash
 
 from .engine import REQUIRED_COLUMNS, Settings, analyze, validate_columns
-from .sample import SAMPLE_ROWS
+from .sample import RECONCILIATION_EXAMPLES, SAMPLE_ROWS
 from .profiles import (
     AUDIT_COLUMNS, AUDIT_SAMPLE_ROWS, GENERIC_SAMPLE_ROWS, PROFILE_INFO,
     TRANSACTION_COLUMNS, TRANSACTION_SAMPLE_ROWS, analyze_audit, analyze_generic,
@@ -299,18 +299,21 @@ def create_app(*, lan_mode: bool = False, access_key_hash: str | None = None, re
     @app.get("/ejemplo/<profile>")
     @require_access
     def example_csv(profile: str):
-        rows = {"transactions": TRANSACTION_SAMPLE_ROWS, "audit": AUDIT_SAMPLE_ROWS, "generic": GENERIC_SAMPLE_ROWS}.get(profile)
-        if profile in {'ventas', 'procesador'}:
-            keys = SALES_COLUMNS if profile == 'ventas' else PROCESSOR_COLUMNS
-            rows = [{key: row.get(key, '') for key in keys} for row in TRANSACTION_SAMPLE_ROWS]
-        if rows is None:
-            return redirect(url_for("index"))
-        output = io.StringIO()
-        fields = list(rows[0].keys())
-        writer = csv.DictWriter(output, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
-        return Response("\ufeff" + output.getvalue(), mimetype="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename=ejemplo_{profile}.csv"})
+        example = RECONCILIATION_EXAMPLES.get(profile)
+        if example is None:
+            rows = {"transactions": TRANSACTION_SAMPLE_ROWS, "audit": AUDIT_SAMPLE_ROWS, "generic": GENERIC_SAMPLE_ROWS}.get(profile)
+            if profile in {'ventas', 'procesador'}:
+                keys = SALES_COLUMNS if profile == 'ventas' else PROCESSOR_COLUMNS
+                rows = [{key: row.get(key, '') for key in keys} for row in TRANSACTION_SAMPLE_ROWS]
+            if rows is None:
+                return redirect(url_for("index"))
+            output = io.StringIO()
+            fields = list(rows[0].keys())
+            writer = csv.DictWriter(output, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+            example = output.getvalue()
+        return Response("\ufeff" + example, mimetype="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename=ejemplo_{profile}.csv"})
 
     @app.get("/export")
     @require_access
